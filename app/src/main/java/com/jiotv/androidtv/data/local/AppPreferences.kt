@@ -2,6 +2,7 @@ package com.jiotv.androidtv.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -32,6 +33,8 @@ class AppPreferences(private val context: Context) {
         private val KEY_EPG_URL = stringPreferencesKey("custom_epg_url")
         private val KEY_UPDATE_URL = stringPreferencesKey("custom_update_url")
         private val KEY_RECENT_CHANNELS = stringPreferencesKey("recent_channel_ids_csv")
+        private val KEY_CNCVERSE_ENABLED = booleanPreferencesKey("cncverse_enabled")
+        private val KEY_CUSTOM_M3U_URLS = stringSetPreferencesKey("custom_m3u_urls")
     }
 
     val updateUrlFlow: Flow<String?> = context.dataStore.data.map { prefs ->
@@ -102,6 +105,38 @@ class AppPreferences(private val context: Context) {
     val recentChannelIdsFlow: Flow<List<String>> = context.dataStore.data.map { prefs ->
         val raw = prefs[KEY_RECENT_CHANNELS] ?: ""
         if (raw.isBlank()) emptyList() else raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    val cncVerseEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_CNCVERSE_ENABLED] ?: true
+    }
+
+    suspend fun setCncVerseEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_CNCVERSE_ENABLED] = enabled
+        }
+    }
+
+    val customM3uUrlsFlow: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[KEY_CUSTOM_M3U_URLS] ?: emptySet()
+    }
+
+    suspend fun addCustomM3uUrl(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_CUSTOM_M3U_URLS]?.toMutableSet() ?: mutableSetOf()
+            current.add(clean)
+            prefs[KEY_CUSTOM_M3U_URLS] = current
+        }
+    }
+
+    suspend fun removeCustomM3uUrl(url: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_CUSTOM_M3U_URLS]?.toMutableSet() ?: mutableSetOf()
+            current.remove(url)
+            prefs[KEY_CUSTOM_M3U_URLS] = current
+        }
     }
 
     suspend fun updateServerConfig(host: String, port: Int, quality: String) {

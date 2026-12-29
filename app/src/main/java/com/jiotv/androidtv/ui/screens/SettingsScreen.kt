@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
@@ -86,6 +88,9 @@ fun SettingsScreen(
     val consoleLogs by viewModel.consoleLogs.collectAsState()
     val testState by viewModel.testState.collectAsState()
     val loggedInMobile by viewModel.loggedInMobile.collectAsState()
+    val cncVerseEnabled by viewModel.cncVerseEnabled.collectAsState()
+    val customM3uUrls by viewModel.customM3uUrls.collectAsState()
+    var newM3uInput by remember { mutableStateOf("") }
 
     val enabledLanguages by viewModel.enabledLanguages.collectAsState()
     val availableLanguages by viewModel.availableLanguages.collectAsState()
@@ -290,6 +295,134 @@ fun SettingsScreen(
                                     viewModel.updateServerConfig(serverConfig.host, serverConfig.port, q)
                                 }
                             )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ─── SECTION 2B: JiotvPlus (CNCVerse) Source ───
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SurfaceDark)
+                    .border(1.dp, Color(0xFF2C303E), RoundedCornerShape(16.dp))
+                    .padding(20.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "JiotvPlus (CNCVerse) Free Channels",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Auto-priority: When JioTV is logged in, official Jio streams play first and CNCVerse acts as backup. When logged out, CNCVerse plays free.",
+                        fontSize = 13.sp,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SettingsChoiceButton(
+                            label = "ENABLED",
+                            isSelected = cncVerseEnabled,
+                            onClick = { viewModel.setCncVerseEnabled(true) }
+                        )
+                        SettingsChoiceButton(
+                            label = "DISABLED",
+                            isSelected = !cncVerseEnabled,
+                            onClick = { viewModel.setCncVerseEnabled(false) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ─── SECTION 2C: Custom M3U Playlists ───
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SurfaceDark)
+                    .border(1.dp, Color(0xFF2C303E), RoundedCornerShape(16.dp))
+                    .padding(20.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "Custom M3U Playlists",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Add any external .m3u / .m3u8 playlist URL to merge channels into NTV.",
+                        fontSize = 13.sp,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = newM3uInput,
+                            onValueChange = { newM3uInput = it },
+                            placeholder = { Text("https://example.com/playlist.m3u", color = TextSecondary) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                focusedBorderColor = JioBlue,
+                                unfocusedBorderColor = Color(0xFF2C303E)
+                            )
+                        )
+                        SettingsButton(
+                            label = "Add",
+                            icon = Icons.Default.Add,
+                            onClick = {
+                                val u = newM3uInput.trim()
+                                if (u.startsWith("http://") || u.startsWith("https://")) {
+                                    viewModel.addCustomM3uUrl(u)
+                                    newM3uInput = ""
+                                }
+                            }
+                        )
+                    }
+                    if (customM3uUrls.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        customM3uUrls.forEach { m3uUrl ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF141824))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = m3uUrl,
+                                    fontSize = 12.sp,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                SettingsButton(
+                                    label = "Remove",
+                                    icon = Icons.Default.Delete,
+                                    onClick = { viewModel.removeCustomM3uUrl(m3uUrl) }
+                                )
+                            }
                         }
                     }
                 }

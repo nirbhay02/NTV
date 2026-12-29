@@ -1,12 +1,12 @@
 {
-    "versionCode": 14,
-    "versionName": "2.2.2",
-    "title": "NTV Android TV v2.2.2",
-    "changelog": "Critical update: Switched Zee TV HD and Zee Network to official Indian domestic broadcast streams (Fenyx parity) with ClearKey DRM and @shoebbro headers.",
-    "size": 19484454,
+    "versionCode": 15,
+    "versionName": "3.0",
+    "title": "NTV Android TV v3.0",
+    "changelog": "Major v3.0 Update: Added CNCVerse (JiotvPlus) login-free live channels with ClearKey DRM & smart JioTV auto-priority, in-player Stream Source switcher (Auto/JioTV/CNCVerse), Custom M3U playlist support in Settings, Audio Voice Boost (+9dB), and Sleep Timer. Seamless OTA upgrade from v2.2.x.",
+    "size": 19498235,
     "assets": {
-        "universal": "https://github.com/nirbhay02/NTV/releases/download/v2.2.2/NTV_v2.2.2.apk",
-        "arm64": "https://github.com/nirbhay02/NTV/releases/download/v2.2.2/NTV_v2.2.2_arm64.apk",
-        "firetv": "https://github.com/nirbhay02/NTV/releases/download/v2.2.2/NTV_v2.2.2_firetv_armv7.apk"
+        "universal": "https://github.com/nirbhay02/NTV/releases/download/v3.0/NTV_v3.0.apk",
+        "arm64": "https://github.com/nirbhay02/NTV/releases/download/v3.0/NTV_v3.0_arm64.apk",
+        "firetv": "https://github.com/nirbhay02/NTV/releases/download/v3.0/NTV_v3.0_firetv_armv7.apk"
     }
 }

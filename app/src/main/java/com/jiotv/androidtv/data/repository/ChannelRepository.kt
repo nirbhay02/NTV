@@ -50,6 +50,23 @@ class ChannelRepository(
     val recentChannelIds: Flow<List<String>> = appPreferences.recentChannelIdsFlow
     val loggedInMobile: Flow<String?> = appPreferences.loggedInMobileFlow
     val enabledLanguages: Flow<Set<String>> = appPreferences.enabledLanguagesFlow
+    val cncVerseEnabled: Flow<Boolean> = appPreferences.cncVerseEnabledFlow
+    val customM3uUrls: Flow<Set<String>> = appPreferences.customM3uUrlsFlow
+
+    suspend fun setCncVerseEnabled(enabled: Boolean) {
+        appPreferences.setCncVerseEnabled(enabled)
+        refreshChannels()
+    }
+
+    suspend fun addCustomM3uUrl(url: String) {
+        appPreferences.addCustomM3uUrl(url)
+        refreshChannels()
+    }
+
+    suspend fun removeCustomM3uUrl(url: String) {
+        appPreferences.removeCustomM3uUrl(url)
+        refreshChannels()
+    }
 
     // Available languages dynamically computed from loaded channels with channel counts
     private val _availableLanguages = MutableStateFlow<List<Pair<String, Int>>>(emptyList())
@@ -153,8 +170,10 @@ class ChannelRepository(
 
         var serverChannels = emptyList<Channel>()
         var lastException: Throwable? = null
+        val isJioLoggedIn = appPreferences.loggedInMobileFlow.first() != null
+        val maxAttempts = if (isJioLoggedIn) 3 else 1
 
-        for (attempt in 1..3) {
+        for (attempt in 1..maxAttempts) {
             val result = apiService.fetchPlaylist()
             if (result.isSuccess) {
                 val m3uContent = result.getOrThrow()
@@ -163,7 +182,7 @@ class ChannelRepository(
                 break
             } else {
                 lastException = result.exceptionOrNull()
-                if (attempt < 3) {
+                if (attempt < maxAttempts) {
                     delay(1000)
                 }
             }
@@ -177,7 +196,7 @@ class ChannelRepository(
             ZeeRepository.loadChannels(context, network = false)
         }
 
-        val combinedChannels = mergeChannels(serverChannels, zeeChannels)
+        val combinedChannels = mergeChannels(serverChannels, zeeChannels, isJioLoggedIn)
         val distinctChannels = combinedChannels.distinctBy { it.id }
 
         rawCombinedChannels = distinctChannels
@@ -199,7 +218,11 @@ class ChannelRepository(
     }
 
     companion object {
-        internal fun mergeChannels(serverChannels: List<Channel>, thirdParty: List<Channel>): List<Channel> {
+        internal fun mergeChannels(
+            serverChannels: List<Channel>,
+            thirdParty: List<Channel>,
+            isJioLoggedIn: Boolean = false
+        ): List<Channel> {
             if (thirdParty.isEmpty()) return serverChannels
             if (serverChannels.isEmpty()) return thirdParty
 
@@ -209,52 +232,9 @@ class ChannelRepository(
 
             fun clean(name: String) = name.lowercase().replace(Regex("[^a-z0-9]"), "")
 
-            // 1. Add all curated third-party channels FIRST (all Zee Network channels, ClearKey DRM streams, Sports)
-            // Curated streams have live CloudFront / ClearKey DRM that Jio's official server dropped.
-            for (tp in thirdParty) {
-                val cName = clean(tp.name)
-                if (cName.isNotEmpty() && cName in addedCleanNames) continue
-                if (tp.id in addedIds) continue
-
-                val isZee = tp.isZee || ChannelFilter.isZeeChannel(tp)
-                val cfUrl = ZeeRepository.getCloudFrontStream(tp.id, tp.number, tp.name)
-                val processed = if (!cfUrl.isNullOrEmpty()) {
-                    tp.copy(
-                        streamUrl = cfUrl,
-                        licenseKeyUrl = null,
-                        licenseType = null,
-                        manifestType = "m3u8",
-                        isZee = true,
-                        groupTitle = if (tp.groupTitle.contains("Zee", ignoreCase = true)) tp.groupTitle else "Zee Network"
-                    )
-                } else if (isZee) {
-                    tp.copy(
-                        isZee = true,
-                        groupTitle = if (tp.groupTitle.contains("Zee", ignoreCase = true)) tp.groupTitle else "Zee Network"
-                    )
-                } else {
-                    tp
-                }
-                result.add(processed)
-                addedIds.add(tp.id)
-                if (cName.isNotEmpty()) addedCleanNames.add(cName)
-            }
-
-            // 2. Add server channels from JioTV Go server that are not already covered in thirdParty
-            for (sc in serverChannels) {
-                val cName = clean(sc.name)
+            fun processServerChannel(sc: Channel): Channel {
                 val isZee = sc.isZee || ChannelFilter.isZeeChannel(sc)
-
-                // If it's a Zee channel and already covered in thirdParty, skip server's version
-                if (isZee && (cName in addedCleanNames || sc.id in addedIds)) {
-                    continue
-                }
-
-                if (sc.id in addedIds || (cName.isNotEmpty() && cName in addedCleanNames)) {
-                    continue
-                }
-
-                val processed = if (isZee) {
+                return if (isZee) {
                     val cfUrl = ZeeRepository.getCloudFrontStream(sc.id, sc.number, sc.name)
                     if (!cfUrl.isNullOrEmpty()) {
                         sc.copy(
@@ -274,10 +254,62 @@ class ChannelRepository(
                 } else {
                     sc
                 }
+            }
 
-                result.add(processed)
-                addedIds.add(sc.id)
-                if (cName.isNotEmpty()) addedCleanNames.add(cName)
+            fun processThirdPartyChannel(tp: Channel): Channel {
+                val isZee = tp.isZee || ChannelFilter.isZeeChannel(tp)
+                val cfUrl = ZeeRepository.getCloudFrontStream(tp.id, tp.number, tp.name)
+                return if (!cfUrl.isNullOrEmpty()) {
+                    tp.copy(
+                        streamUrl = cfUrl,
+                        licenseKeyUrl = null,
+                        licenseType = null,
+                        manifestType = "m3u8",
+                        isZee = true,
+                        groupTitle = if (tp.groupTitle.contains("Zee", ignoreCase = true)) tp.groupTitle else "Zee Network"
+                    )
+                } else if (isZee) {
+                    tp.copy(
+                        isZee = true,
+                        groupTitle = if (tp.groupTitle.contains("Zee", ignoreCase = true)) tp.groupTitle else "Zee Network"
+                    )
+                } else {
+                    tp
+                }
+            }
+
+            if (isJioLoggedIn) {
+                // Jio Logged-In: Official JioTV server channels are PRIMARY; CNCVerse/third-party fills missing channels & acts as backup
+                for (sc in serverChannels) {
+                    val cName = clean(sc.name)
+                    if (sc.id in addedIds || (cName.isNotEmpty() && cName in addedCleanNames)) continue
+                    result.add(processServerChannel(sc))
+                    addedIds.add(sc.id)
+                    if (cName.isNotEmpty()) addedCleanNames.add(cName)
+                }
+                for (tp in thirdParty) {
+                    val cName = clean(tp.name)
+                    if (tp.id in addedIds || (cName.isNotEmpty() && cName in addedCleanNames)) continue
+                    result.add(processThirdPartyChannel(tp))
+                    addedIds.add(tp.id)
+                    if (cName.isNotEmpty()) addedCleanNames.add(cName)
+                }
+            } else {
+                // Logged-Out / Free Mode: CNCVerse + CloudFront third-party channels are PRIMARY
+                for (tp in thirdParty) {
+                    val cName = clean(tp.name)
+                    if (tp.id in addedIds || (cName.isNotEmpty() && cName in addedCleanNames)) continue
+                    result.add(processThirdPartyChannel(tp))
+                    addedIds.add(tp.id)
+                    if (cName.isNotEmpty()) addedCleanNames.add(cName)
+                }
+                for (sc in serverChannels) {
+                    val cName = clean(sc.name)
+                    if (sc.id in addedIds || (cName.isNotEmpty() && cName in addedCleanNames)) continue
+                    result.add(processServerChannel(sc))
+                    addedIds.add(sc.id)
+                    if (cName.isNotEmpty()) addedCleanNames.add(cName)
+                }
             }
 
             return result.sortedBy { if (it.number > 0) it.number else 9999 }

@@ -74,6 +74,17 @@ class PlayerViewModel(
     private val _isTrackSelectorVisible = MutableStateFlow(false)
     val isTrackSelectorVisible: StateFlow<Boolean> = _isTrackSelectorVisible.asStateFlow()
 
+    private val _streamSourceMode = MutableStateFlow("auto")
+    val streamSourceMode: StateFlow<String> = _streamSourceMode.asStateFlow()
+
+    private val _voiceBoostEnabled = MutableStateFlow(false)
+    val voiceBoostEnabled: StateFlow<Boolean> = _voiceBoostEnabled.asStateFlow()
+
+    private val _sleepTimerMinutes = MutableStateFlow(0)
+    val sleepTimerMinutes: StateFlow<Int> = _sleepTimerMinutes.asStateFlow()
+
+    private var sleepTimerJob: Job? = null
+
     private val _numericInput = MutableStateFlow("")
     val numericInput: StateFlow<String> = _numericInput.asStateFlow()
 
@@ -337,9 +348,48 @@ class PlayerViewModel(
         playerManager?.selectAudioTrack(option)
     }
 
+    fun switchStreamSource(mode: String) {
+        val current = _playbackState.value.currentChannel ?: return
+        _streamSourceMode.value = mode
+        viewModelScope.launch {
+            val serverConfig = serverConfigRepository.serverConfig.first()
+            val target = when (mode) {
+                "cncverse" -> ZeeRepository.getCncVerseStreamChannel(current) ?: current
+                "jio" -> ZeeRepository.getJioOfficialStreamChannel(current, serverConfig.baseUrl)
+                else -> {
+                    playChannel(current)
+                    return@launch
+                }
+            }
+            playerManager?.playChannel(target)
+        }
+    }
+
+    fun toggleVoiceBoost() {
+        val next = !_voiceBoostEnabled.value
+        _voiceBoostEnabled.value = next
+        playerManager?.setVoiceBoost(next)
+    }
+
+    fun setSleepTimer(minutes: Int, onExpire: () -> Unit) {
+        sleepTimerJob?.cancel()
+        _sleepTimerMinutes.value = minutes
+        if (minutes > 0) {
+            sleepTimerJob = viewModelScope.launch {
+                delay(minutes * 60_000L)
+                _sleepTimerMinutes.value = 0
+                stopPlayer()
+                onExpire()
+            }
+        }
+    }
+
     fun getExoPlayer(): ExoPlayer? = _exoPlayer.value ?: playerManager?.getPlayer()
 
     fun stopPlayer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        _sleepTimerMinutes.value = 0
         playbackStateCollectorJob?.cancel()
         playbackStateCollectorJob = null
         _exoPlayer.value = null

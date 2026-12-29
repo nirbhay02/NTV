@@ -172,7 +172,7 @@ fun SplashScreen(
                 .alpha(alphaAnim.value)
         ) {
             Text(
-                text = "v1.1",
+                text = "v${com.jiotv.androidtv.BuildConfig.VERSION_NAME}",
                 color = Color(0xFF475569),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,

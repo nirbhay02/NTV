@@ -117,6 +117,9 @@ fun PlayerScreen(
     val allChannels by viewModel.allChannels.collectAsState()
     val isQuickGuideVisible by viewModel.isQuickGuideVisible.collectAsState()
     val isTrackSelectorVisible by viewModel.isTrackSelectorVisible.collectAsState()
+    val streamSourceMode by viewModel.streamSourceMode.collectAsState()
+    val voiceBoostEnabled by viewModel.voiceBoostEnabled.collectAsState()
+    val sleepTimerMinutes by viewModel.sleepTimerMinutes.collectAsState()
     val numericInput by viewModel.numericInput.collectAsState()
     val numericMatchedChannel by viewModel.numericMatchedChannel.collectAsState()
     val previousChannel by viewModel.previousChannel.collectAsState()
@@ -509,6 +512,12 @@ fun PlayerScreen(
             ) {
                 FenyxTrackSelectorDrawer(
                     playbackState = playbackState,
+                    streamSourceMode = streamSourceMode,
+                    voiceBoostEnabled = voiceBoostEnabled,
+                    sleepTimerMinutes = sleepTimerMinutes,
+                    onSelectStreamSource = { mode -> viewModel.switchStreamSource(mode) },
+                    onToggleVoiceBoost = { viewModel.toggleVoiceBoost() },
+                    onSetSleepTimer = { mins -> viewModel.setSleepTimer(mins, onNavigateBack) },
                     onSelectVideoTrack = { option ->
                         viewModel.selectVideoTrack(option)
                     },
@@ -1073,6 +1082,12 @@ private fun QuickChannelItem(
 @Composable
 private fun FenyxTrackSelectorDrawer(
     playbackState: PlayerPlaybackState,
+    streamSourceMode: String,
+    voiceBoostEnabled: Boolean,
+    sleepTimerMinutes: Int,
+    onSelectStreamSource: (String) -> Unit,
+    onToggleVoiceBoost: () -> Unit,
+    onSetSleepTimer: (Int) -> Unit,
     onSelectVideoTrack: (VideoTrackOption) -> Unit,
     onSelectAudioTrack: (AudioTrackOption) -> Unit,
     onClose: () -> Unit
@@ -1318,6 +1333,112 @@ private fun FenyxTrackSelectorDrawer(
                                     color = if (focused) c.invTx.copy(alpha = 0.8f) else c.t2
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // STREAM SOURCE SWITCHER (Auto / JioTV / CNCVerse)
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "STREAM SOURCE",
+                    style = textStyle(13.sp, FontWeight.Bold),
+                    color = c.t2,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("auto" to "Auto", "jio" to "JioTV", "cncverse" to "CNCVerse").forEach { (key, label) ->
+                        val isSel = streamSourceMode == key
+                        JtvClickable(
+                            onClick = { onSelectStreamSource(key) },
+                            container = if (isSel) c.s2 else c.s1,
+                            focusedContainer = c.inv,
+                            focusedScale = 1.0f,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { focused ->
+                            Text(
+                                text = label,
+                                style = textStyle(13.sp, if (isSel || focused) FontWeight.Bold else FontWeight.Medium),
+                                color = if (focused) c.invTx else if (isSel) c.acc else c.tx,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // AUDIO VOICE BOOST (+9 dB)
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "CLEAR SOUND",
+                    style = textStyle(13.sp, FontWeight.Bold),
+                    color = c.t2,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                )
+                JtvClickable(
+                    onClick = onToggleVoiceBoost,
+                    container = if (voiceBoostEnabled) c.s2 else c.s1,
+                    focusedContainer = c.inv,
+                    focusedScale = 1.0f,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) { focused ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Voice Boost (+9 dB)",
+                            style = textStyle(14.sp, if (voiceBoostEnabled || focused) FontWeight.Bold else FontWeight.Medium),
+                            color = if (focused) c.invTx else if (voiceBoostEnabled) c.acc else c.tx
+                        )
+                        Text(
+                            text = if (voiceBoostEnabled) "ON" else "OFF",
+                            style = textStyle(12.sp, FontWeight.Bold),
+                            color = if (focused) c.invTx else if (voiceBoostEnabled) c.acc else c.t2
+                        )
+                    }
+                }
+            }
+
+            // SLEEP TIMER
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "SLEEP TIMER",
+                    style = textStyle(13.sp, FontWeight.Bold),
+                    color = c.t2,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Off", 30 to "30m", 60 to "60m", 90 to "90m").forEach { (mins, label) ->
+                        val isSel = sleepTimerMinutes == mins
+                        JtvClickable(
+                            onClick = { onSetSleepTimer(mins) },
+                            container = if (isSel) c.s2 else c.s1,
+                            focusedContainer = c.inv,
+                            focusedScale = 1.0f,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { focused ->
+                            Text(
+                                text = label,
+                                style = textStyle(13.sp, if (isSel || focused) FontWeight.Bold else FontWeight.Medium),
+                                color = if (focused) c.invTx else if (isSel) c.acc else c.tx,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp)
+                            )
                         }
                     }
                 }

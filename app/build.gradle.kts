@@ -13,8 +13,8 @@ android {
         minSdk = 21
         // Required for local Go binary execution on Android TV
         targetSdk = 28
-        versionCode = 14
-        versionName = "2.2.2"
+        versionCode = 15
+        versionName = "3.0"
 
         vectorDrawables {
             useSupportLibrary = true

@@ -319,11 +319,28 @@ class TvPlayerManager(
                     useDrm = false
                     playChannel(fallbackChannel, forceHlsFallback = true)
                     return
-                } else if (useDrm) {
-                    Log.w(TAG, "DRM failed $drmRetryCount time(s) for '${currentChannel.name}', falling back to clean HLS stream")
-                    useDrm = false
-                    playChannel(currentChannel, forceHlsFallback = true)
-                    return
+                } else {
+                    val cncBackup = com.jiotv.androidtv.data.repository.ZeeRepository.getCncVerseFallback(currentChannel.name)
+                    if (cncBackup != null && cncBackup.streamUrl != currentChannel.streamUrl) {
+                        Log.w(TAG, "Official stream failed for '${currentChannel.name}', silently failing over to CNCVerse backup")
+                        val jwk = if (cncBackup.licenseKey.isNotEmpty()) {
+                            com.jiotv.androidtv.data.repository.ZeeRepository.clearKeyToJwkJson(cncBackup.licenseKey)
+                        } else ""
+                        val backupChannel = currentChannel.copy(
+                            streamUrl = cncBackup.streamUrl,
+                            manifestType = if (cncBackup.isMpd) "mpd" else "m3u8",
+                            licenseKeyUrl = if (jwk.isNotEmpty()) "jwk:$jwk" else null,
+                            licenseType = if (jwk.isNotEmpty()) "clearkey" else null
+                        )
+                        useDrm = jwk.isNotEmpty()
+                        playChannel(backupChannel, forceHlsFallback = false)
+                        return
+                    } else if (useDrm) {
+                        Log.w(TAG, "DRM failed $drmRetryCount time(s) for '${currentChannel.name}', falling back to clean HLS stream")
+                        useDrm = false
+                        playChannel(currentChannel, forceHlsFallback = true)
+                        return
+                    }
                 }
             }
 
@@ -435,6 +452,7 @@ class TvPlayerManager(
             )
 
         val isJioPlLive = playbackUrl.contains("jiotvpllive.cdn.jio.com", ignoreCase = true)
+        val extraUrlHeaders = com.jiotv.androidtv.data.repository.ZeeRepository.getHeadersForUrl(playbackUrl)
         val normalizedHeaders = if (isJioPlLive) {
             mutableMapOf(
                 "User-Agent" to "@shoebbro",
@@ -443,6 +461,16 @@ class TvPlayerManager(
                 "Accept" to "*/*",
                 "Connection" to "keep-alive"
             )
+        } else if (extraUrlHeaders.isNotEmpty()) {
+            mutableMapOf(
+                "User-Agent" to (extraUrlHeaders["User-Agent"] ?: "plaYtv/7.1.4 (Linux;Android 10) 1.0"),
+                "Accept" to "*/*",
+                "Connection" to "keep-alive"
+            ).apply {
+                extraUrlHeaders["Cookie"]?.let { if (it.isNotEmpty()) put("Cookie", it) }
+                extraUrlHeaders["Referer"]?.let { if (it.isNotEmpty()) put("Referer", it) }
+                extraUrlHeaders["Origin"]?.let { if (it.isNotEmpty()) put("Origin", it) }
+            }
         } else {
             mutableMapOf(
                 "User-Agent" to "JioTV/7.0.8 (Linux; Android 13; Pixel 7 Pro Build/TQ1A.221205.011; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/110.0.5481.64 Mobile Safari/537.36",
@@ -786,7 +814,28 @@ class TvPlayerManager(
 
     fun getPlayer(): ExoPlayer? = exoPlayer
 
+    private var loudnessEnhancer: android.media.audiofx.LoudnessEnhancer? = null
+
+    fun setVoiceBoost(enabled: Boolean) {
+        try {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = null
+            if (enabled) {
+                val sessionId = exoPlayer?.audioSessionId ?: return
+                if (sessionId != 0) {
+                    loudnessEnhancer = android.media.audiofx.LoudnessEnhancer(sessionId).apply {
+                        setTargetGain(900) // +9 dB clear voice boost
+                        this.enabled = true
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Voice boost not supported on this device: ${e.message}")
+        }
+    }
+
     fun release() {
+        setVoiceBoost(false)
         osdHideJob?.cancel()
         miniSurfingHideJob?.cancel()
         retryJob?.cancel()

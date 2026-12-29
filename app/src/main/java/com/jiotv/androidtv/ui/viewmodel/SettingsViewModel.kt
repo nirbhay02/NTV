@@ -38,6 +38,30 @@ class SettingsViewModel(
     val loggedInMobile: StateFlow<String?> = channelRepository.loggedInMobile
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val cncVerseEnabled: StateFlow<Boolean> = channelRepository.cncVerseEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val customM3uUrls: StateFlow<Set<String>> = channelRepository.customM3uUrls
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun setCncVerseEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            channelRepository.setCncVerseEnabled(enabled)
+        }
+    }
+
+    fun addCustomM3uUrl(url: String) {
+        viewModelScope.launch {
+            channelRepository.addCustomM3uUrl(url)
+        }
+    }
+
+    fun removeCustomM3uUrl(url: String) {
+        viewModelScope.launch {
+            channelRepository.removeCustomM3uUrl(url)
+        }
+    }
+
     // Language filter state
     val enabledLanguages: StateFlow<Set<String>> = channelRepository.enabledLanguages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
